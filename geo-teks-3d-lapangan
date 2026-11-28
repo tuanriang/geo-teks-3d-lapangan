@@ -1,0 +1,1746 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GEO-TEKS 3D: Laboratorium Bahasa & Simulasi Lapangan Berbasis WebAR dan GenAI</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Custom scrollbar bersih */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+    /* Animasi denyut untuk hotspot 3D */
+    @keyframes pulseRing {
+      0% {
+        transform: translate(-50%, -50%) scale(0.95);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+      }
+      70% {
+        transform: translate(-50%, -50%) scale(1.05);
+        box-shadow: 0 0 0 12px rgba(16, 185, 129, 0);
+      }
+      100% {
+        transform: translate(-50%, -50%) scale(0.95);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+      }
+    }
+    .hotspot-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      animation: pulseRing 2.2s infinite;
+      transition: all 0.2s ease;
+      z-index: 20;
+    }
+    .hotspot-pin:hover {
+      transform: translate(-50%, -50%) scale(1.12);
+      z-index: 30;
+    }
+    /* Grid simulasi AR fallback */
+    .ar-reticle {
+      background-image: 
+        linear-gradient(to right, rgba(16, 185, 129, 0.15) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(16, 185, 129, 0.15) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast / Kotak Pesan Notifikasi (Pengganti alert) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Bilah Navigasi Atas: Identitas, Timer 18 Menit, & Progres CPMK -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Logo & Judul -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">GEO-TEKS 3D</h1>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">WebAR + GenAI</span>
+          </div>
+          <p class="text-xs text-slate-300 hidden sm:block">Laboratorium Bahasa & Simulasi Lapangan Vokasi (Geomatika & Pengelolaan Lingkungan)</p>
+        </div>
+      </div>
+
+      <!-- Indikator Durasi & Progres Penyelesaian -->
+      <div class="flex items-center gap-3 sm:gap-5 ml-auto">
+        <!-- Progres Bar -->
+        <div class="flex flex-col min-w-[120px] sm:min-w-[160px]">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300 font-medium">Progres CPMK</span>
+            <span id="progress-text" class="font-bold text-emerald-400">0%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
+            <div id="progress-bar" class="h-full bg-emerald-400 transition-all duration-500 rounded-full" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Pengatur Waktu Mundur 18 Menit -->
+        <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700">
+          <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 leading-none">Durasi Modul</div>
+            <div id="timer-display" class="font-mono-code text-sm font-bold text-amber-300 leading-tight">18:00</div>
+          </div>
+        </div>
+
+        <!-- Tombol Panduan Singkat -->
+        <button onclick="toggleGuideModal(true)" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Panduan Penggunaan">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Konten Utama: Split View (Kiri: Kanvas 3D / WebAR, Kanan: Panel Interaksi Pedagogis) -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+    
+    <!-- KOLOM KIRI: Visualisasi 3D Eksplorasi & Mode Simulasi Kamera WebAR (7 Kolom) -->
+    <section class="lg:col-span-7 flex flex-col gap-3">
+      <!-- Toolbar Kontrol Mode & Generator GenAI -->
+      <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <!-- Switch Mode 3D vs WebAR -->
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+          <button id="btn-mode-3d" onclick="setViewMode('3d')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+            </svg>
+            Eksplorasi 3D
+          </button>
+          <button id="btn-mode-ar" onclick="setViewMode('ar')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Kamera WebAR
+          </button>
+        </div>
+
+        <!-- Tombol GenAI: Variasi Studi Kasus Visual Otomatis -->
+        <button id="btn-generate-case" onclick="generateNewScenario()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-2">
+          <svg id="icon-genai-spin" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+          <span>Hasilkan Variasi Kasus Lapangan Baru (GenAI)</span>
+        </button>
+      </div>
+
+      <!-- Kontainer Kanvas Diorama 3D / Overlay WebAR -->
+      <div id="viewport-wrapper" class="relative w-full h-[380px] sm:h-[460px] bg-slate-900 rounded-2xl overflow-hidden shadow-md border border-slate-300 select-none">
+        <!-- Video Kamera Asli untuk WebAR (Hidden saat mode 3D) -->
+        <video id="ar-camera-feed" autoplay playsinline muted class="hidden absolute inset-0 w-full h-full object-cover z-0"></video>
+        
+        <!-- Latar Simulasi AR jika kamera perangkat tidak tersedia/ditolak -->
+        <div id="ar-simulated-bg" class="hidden absolute inset-0 bg-gradient-to-b from-slate-800 via-slate-900 to-emerald-950 ar-reticle z-0 flex flex-col justify-between p-4 pointer-events-none">
+          <div class="flex justify-between items-center text-[11px] font-mono-code text-emerald-400/80">
+            <span>[MODE SIMULASI OVERLAY WEBAR AKTIF]</span>
+            <span>GPS: 01°14'22"S 116°51'40"E</span>
+          </div>
+          <div class="border border-emerald-500/30 rounded-xl w-3/4 h-3/4 mx-auto my-auto flex items-center justify-center">
+            <span class="text-[10px] font-mono-code text-emerald-400/50">BIDANG DETEKSI PERMUKAAN SPASIAL</span>
+          </div>
+          <div class="text-[11px] font-mono-code text-emerald-400/80 text-center">
+            Geser atau cubit layar untuk memutar & memperbesar model 3D di atas bidang AR
+          </div>
+        </div>
+
+        <!-- Kanvas WebGL Three.js -->
+        <div id="three-canvas-container" class="absolute inset-0 w-full h-full z-10 cursor-grab active:cursor-grabbing"></div>
+
+        <!-- Pin Hotspot 3D Melayang (Proyeksi Koordinat 3D ke 2D Layar) -->
+        <button id="pin-1" onclick="selectStep(1)" class="hotspot-pin px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-lg border-2 border-white flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-300"></span>
+          <span>1. Sensor & Patok</span>
+        </button>
+
+        <button id="pin-2" onclick="selectStep(2)" class="hotspot-pin px-3 py-1.5 rounded-full bg-sky-600 text-white text-xs font-bold shadow-lg border-2 border-white flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-300"></span>
+          <span>2. Zona Mangrove</span>
+        </button>
+
+        <button id="pin-3" onclick="selectStep(3)" class="hotspot-pin px-3 py-1.5 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-lg border-2 border-white flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-300"></span>
+          <span>3. Papan Kajian</span>
+        </button>
+
+        <!-- HUD Parameter Telemetri Lapangan (Sudut Kiri Atas Kanvas) -->
+        <div class="absolute top-3 left-3 z-20 bg-slate-900/85 backdrop-blur-md text-white p-3 rounded-xl border border-slate-700/80 max-w-[230px] pointer-events-none">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Lokasi Survei Aktif</span>
+            <span id="badge-case-id" class="text-[10px] font-mono-code bg-slate-800 px-1.5 py-0.5 rounded text-slate-300">#KASUS-01</span>
+          </div>
+          <div id="hud-location-name" class="text-xs font-bold text-white mb-2 leading-snug">Estuari Muara Sungai Mahakam</div>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div class="bg-slate-800/90 p-1.5 rounded-lg">
+              <div class="text-slate-400 text-[9px]">Elevasi Patok</div>
+              <div id="hud-elevation" class="font-mono-code font-semibold text-amber-300">+2,45 mdpl</div>
+            </div>
+            <div class="bg-slate-800/90 p-1.5 rounded-lg">
+              <div class="text-slate-400 text-[9px]">pH Perairan</div>
+              <div id="hud-ph" class="font-mono-code font-semibold text-sky-300">6,8 (Netral)</div>
+            </div>
+            <div class="bg-slate-800/90 p-1.5 rounded-lg">
+              <div class="text-slate-400 text-[9px]">Tutupan Tajuk</div>
+              <div id="hud-canopy" class="font-mono-code font-semibold text-emerald-300">78% (Rapat)</div>
+            </div>
+            <div class="bg-slate-800/90 p-1.5 rounded-lg">
+              <div class="text-slate-400 text-[9px]">Kemiringan</div>
+              <div id="hud-slope" class="font-mono-code font-semibold text-purple-300">4,2 Derajat</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kontrol Kamera 3D Bawah -->
+        <div class="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div class="bg-slate-900/80 backdrop-blur-sm text-slate-200 text-[11px] px-3 py-1.5 rounded-xl border border-slate-700/70 pointer-events-auto">
+            Seret untuk memutar 360° • Gulir untuk zoom • Klik titik interaksi
+          </div>
+          <button onclick="resetCamera()" class="bg-slate-900/85 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-xl border border-slate-700 shadow pointer-events-auto transition">
+            Reset Sudut Pandang
+          </button>
+        </div>
+      </div>
+
+      <!-- Ringkasan Konteks Studi Kasus Lapangan Hasil GenAI -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Deskripsi Konteks Lapangan (Skenario Aktif)
+          </h2>
+          <span id="scenario-theme-badge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">Konservasi Pesisir</span>
+        </div>
+        <p id="scenario-description" class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+          Tim survei geomatika dan pengelolaan lingkungan melakukan pengukuran titik kontrol geodesi pada zona transisi hutan mangrove. Kondisi perairan terpantau jernih dengan kerapatan vegetasi dominan Rhizophora yang berfungsi menahan abrasi pantai.
+        </p>
+      </div>
+    </section>
+
+    <!-- KOLOM KANAN: Panel 3 Titik Interaksi Pedagogis & Bukti Portofolio (5 Kolom) -->
+    <section class="lg:col-span-5 flex flex-col gap-3">
+      <!-- Navigasi Stepper 3 Titik Interaksi + Laporan Akhir -->
+      <div class="bg-white p-2 rounded-2xl shadow-sm border border-slate-200 grid grid-cols-4 gap-1.5">
+        <button id="tab-step-1" onclick="selectStep(1)" class="py-2 px-2 rounded-xl text-xs font-bold bg-emerald-600 text-white transition flex flex-col items-center gap-0.5">
+          <span>Titik 1</span>
+          <span class="text-[10px] font-normal opacity-90">Fakta Objektif</span>
+        </button>
+        <button id="tab-step-2" onclick="selectStep(2)" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex flex-col items-center gap-0.5">
+          <span>Titik 2</span>
+          <span class="text-[10px] font-normal opacity-90">EYD V & Efektif</span>
+        </button>
+        <button id="tab-step-3" onclick="selectStep(3)" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex flex-col items-center gap-0.5">
+          <span>Titik 3</span>
+          <span class="text-[10px] font-normal opacity-90">Sitasi APA</span>
+        </button>
+        <button id="tab-step-4" onclick="selectStep(4)" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex flex-col items-center gap-0.5">
+          <span>Portofolio</span>
+          <span class="text-[10px] font-normal opacity-90">Hasil CPMK</span>
+        </button>
+      </div>
+
+      <!-- Kontainer Isi Aktivitas Interaktif -->
+      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 flex-1 flex flex-col justify-between">
+        
+        <!-- ================= TITIK INTERAKSI 1: MANIPULASI OBJEK & EKSTRAKSI FAKTA OBJEKTIF ================= -->
+        <div id="panel-step-1" class="space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">Titik Interaksi 1 dari 3</span>
+              <span id="status-step-1" class="text-xs font-semibold text-amber-600">Belum Selesai</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 mt-2">Manipulasi Sensor & Ekstraksi Fakta Objektif</h3>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              Klik tombol manipulasi sensor di bawah (atau klik patok pada model 3D) untuk memindai data lapangan, lalu tuliskan 1 hingga 2 kalimat deskripsi teknis yang <strong>objektif</strong> (hindari kata sifat subjektif seperti "sangat indah", "buruk sekali", atau "menakjubkan").
+            </p>
+          </div>
+
+          <!-- Tombol Manipulasi Objek 3D -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">Kontrol Manipulasi Objek 3D:</span>
+              <span id="sensor-scan-status" class="text-[11px] font-mono-code text-slate-500">Siap dipindai</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="triggerSensorPulse()" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+                </svg>
+                Pindai Sensor & Patok
+              </button>
+              <button onclick="toggleGridOverlay()" class="py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                </svg>
+                Tampilkan Kontur Grid
+              </button>
+            </div>
+            <!-- Hasil Telemetri Terekstrak -->
+            <div id="telemetry-readout" class="hidden bg-white p-2.5 rounded-lg border border-emerald-200 text-xs text-slate-700 font-mono-code"></div>
+          </div>
+
+          <!-- Input Teks Mahasiswa -->
+          <div class="space-y-2">
+            <label for="student-fact-input" class="block text-xs font-bold text-slate-800">
+              Tulis Kalimat Deskripsi Teknis Objektif (Berdasarkan Data Sensor):
+            </label>
+            <textarea id="student-fact-input" rows="3" placeholder="Contoh: Pengukuran pada patok geodesi menunjukkan elevasi lahan berada pada ketinggian +2,45 mdpl dengan nilai derajat keasaman air sebesar 6,8." class="w-full p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-xs sm:text-sm text-slate-800 transition"></textarea>
+            <div class="flex items-center justify-between gap-2">
+              <button onclick="insertSampleDraft()" class="text-xs text-slate-500 hover:text-emerald-700 underline">
+                Gunakan draf contoh untuk diuji
+              </button>
+              <button id="btn-eval-genai" onclick="evaluateFactWithGenAI()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition flex items-center gap-2 shadow-sm">
+                <span>Evaluasi Diagnostik GenAI</span>
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Kotak Umpan Balik Scaffolding dari GenAI -->
+          <div id="genai-feedback-box" class="hidden p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                </svg>
+                Umpan Balik Scaffolding GenAI
+              </span>
+              <span id="step1-score-badge" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">Skor: 0/100</span>
+            </div>
+            <p id="genai-feedback-text" class="text-xs text-slate-800 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- ================= TITIK INTERAKSI 2: PENYUNTINGAN EYD V & KALIMAT EFEKTIF ================= -->
+        <div id="panel-step-2" class="hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200">Titik Interaksi 2 dari 3</span>
+              <span id="status-step-2" class="text-xs font-semibold text-amber-600">Belum Selesai</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 mt-2">Penyuntingan EYD V & Kalimat Efektif</h3>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              Draf laporan lapangan berikut mengandung <strong>pemborosan kata (pleonasme)</strong>, <strong>kesalahan penulisan preposisi/ejaan EYD V</strong>, dan <strong>ketidakparalelan bentuk kata</strong>. Klik tiap bagian yang ditandai untuk memilih perbaikan yang paling efektif.
+            </p>
+          </div>
+
+          <!-- Draf Paragraf Interaktif -->
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">Draf Laporan Teknis Lapangan:</div>
+            <p id="editing-paragraph-container" class="text-xs sm:text-sm text-slate-800 leading-loose">
+              <!-- Diisi dinamis oleh JS sesuai skenario aktif -->
+            </p>
+          </div>
+
+          <!-- Panel Pilihan Perbaikan Aktif -->
+          <div id="editing-options-panel" class="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+            <div id="editing-prompt-label" class="text-xs font-bold text-sky-900">
+              Pilih bagian bergaris bawah di atas untuk memunculkan opsi penyuntingan EYD V.
+            </div>
+            <div id="editing-choices-container" class="flex flex-col gap-2"></div>
+          </div>
+
+          <!-- Umpan Balik Penyuntingan -->
+          <div id="editing-feedback-box" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed"></div>
+        </div>
+
+        <!-- ================= TITIK INTERAKSI 3: VALIDASI SITASI ILMIAH FORMAT APA ================= -->
+        <div id="panel-step-3" class="hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200">Titik Interaksi 3 dari 3</span>
+              <span id="status-step-3" class="text-xs font-semibold text-amber-600">Belum Selesai</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 mt-2">Validasi Sitasi Ilmiah (Format APA Edisi ke-7)</h3>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              Hubungkan temuan visual pada model 3D dengan sumber rujukan ilmiah yang tersedia, lalu susun pengutipan dalam teks (*in-text citation*) secara akurat sesuai kaidah APA.
+            </p>
+          </div>
+
+          <!-- Kartu Sumber Referensi -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div class="text-xs font-bold text-slate-700">Data Bibliografi Rujukan Tersedia:</div>
+            <div id="citation-source-card" class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-700 space-y-1">
+              <!-- Diisi dinamis oleh JS -->
+            </div>
+          </div>
+
+          <!-- Pertanyaan 1: Kecocokan Klaim Data -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-800">1. Pilih pernyataan sintesis yang paling akurat menghubungkan data 3D dengan rujukan di atas:</label>
+            <div id="citation-claim-options" class="space-y-1.5">
+              <!-- Diisi dinamis oleh JS -->
+            </div>
+          </div>
+
+          <!-- Pertanyaan 2: Rakitan Format Sitasi APA -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-800">2. Pilih penulisan sitasi dalam teks (parafrase) yang sesuai kaidah APA ke-7:</label>
+            <div id="citation-format-options" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <!-- Diisi dinamis oleh JS -->
+            </div>
+          </div>
+
+          <button onclick="validateCitationStep()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm">
+            Verifikasi Ketepatan Sitasi Ilmiah
+          </button>
+
+          <div id="citation-feedback-box" class="hidden p-3 rounded-xl text-xs leading-relaxed"></div>
+        </div>
+
+        <!-- ================= TAHAP 4: RINGKASAN DIAGNOSTIK CPMK & BUKTI PORTOFOLIO ================= -->
+        <div id="panel-step-4" class="hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">Evaluasi Capaian Pembelajaran</span>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 mt-2">Portofolio & Diagnostik Kompetensi (CPMK)</h3>
+            <p class="text-xs text-slate-600 mt-1">
+              Rekapitulasi performa Anda dalam menyusun deskripsi objektif, menyunting kalimat efektif berkaidah EYD V, dan merakit sitasi ilmiah APA.
+            </p>
+          </div>
+
+          <!-- Skor Total & Rincian -->
+          <div class="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
+            <div>
+              <div class="text-xs text-slate-400">Nilai Akhir Simulasi Lapangan</div>
+              <div id="final-score-value" class="text-3xl font-extrabold text-emerald-400 mt-0.5">0 / 100</div>
+              <div id="final-predicate" class="text-xs text-amber-300 font-medium mt-1">Status: Dalam Proses Pengerjaan</div>
+            </div>
+            <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-extrabold text-lg" id="final-grade-letter">
+              -
+            </div>
+          </div>
+
+          <!-- Rincian Indikator Rubrik -->
+          <div class="space-y-2 text-xs">
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="font-medium text-slate-700">1. Ekstraksi Fakta Objektif (GenAI)</span>
+              <span id="summary-score-1" class="font-bold text-slate-900">0 / 100</span>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="font-medium text-slate-700">2. Penyuntingan EYD V & Kalimat Efektif</span>
+              <span id="summary-score-2" class="font-bold text-slate-900">0 / 100</span>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="font-medium text-slate-700">3. Validasi Sitasi Ilmiah Format APA</span>
+              <span id="summary-score-3" class="font-bold text-slate-900">0 / 100</span>
+            </div>
+          </div>
+
+          <!-- Input Identitas Mahasiswa untuk Bukti Portofolio -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Nama Lengkap Mahasiswa</label>
+              <input id="student-name-input" type="text" placeholder="Contoh: Raka Pratama" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">NIM / Program Studi</label>
+              <input id="student-nim-input" type="text" placeholder="Contoh: 2401045 / Tek. Geomatika" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+
+          <!-- Tombol Ekspor / Salin Bukti Portofolio -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <button onclick="copyPortfolioReport()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+              </svg>
+              Salin Laporan ke Clipboard
+            </button>
+            <button onclick="downloadPortfolioFile()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Unduh Bukti Portofolio (.txt)
+            </button>
+          </div>
+        </div>
+
+        <!-- Navigasi Bawah Panel Kanan -->
+        <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+          <button id="btn-prev-step" onclick="navigateStep(-1)" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition disabled:opacity-40">
+            Sebelumnya
+          </button>
+          <button id="btn-next-step" onclick="navigateStep(1)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+            Langkah Berikutnya
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Panduan Penggunaan Singkat -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Panduan Praktikum GEO-TEKS 3D</h3>
+        <button onclick="toggleGuideModal(false)" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <p><strong>Capaian Pembelajaran (CPMK):</strong> Mahasiswa mampu menyusun deskripsi teknis objektif, menyunting kalimat efektif berkaidah EYD V, dan merakit sitasi ilmiah APA berdasarkan observasi spasial lapangan.</p>
+        <ul class="list-disc pl-5 space-y-1.5">
+          <li><strong>Eksplorasi 3D & WebAR:</strong> Putar diorama 360 derajat atau aktifkan mode kamera WebAR untuk mengamati patok geodesi, sensor kualitas air, dan vegetasi mangrove.</li>
+          <li><strong>Variasi Kasus GenAI:</strong> Klik tombol <em>Hasilkan Variasi Kasus Lapangan Baru</em> untuk memunculkan parameter elevasi, pH, serta tampilan visual 3D yang unik.</li>
+          <li><strong>3 Titik Interaksi Wajib:</strong> Selesaikan secara berurutan mulai dari Titik 1 (ekstraksi fakta), Titik 2 (penyuntingan EYD V), hingga Titik 3 (validasi sitasi APA) dalam durasi 18 menit.</li>
+        </ul>
+      </div>
+      <div class="pt-2 flex justify-end">
+        <button onclick="toggleGuideModal(false)" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold">
+          Mulai Praktikum Sekarang
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI API GEMINI & DATA SKENARIO LAPANGAN
+    // =========================================================================
+    const apiKey = ""; // Disediakan otomatis oleh lingkungan runtime Canvas
+
+    // Daftar bank studi kasus lapangan sebagai baseline & fallback cerdas
+    const presetScenarios = [
+      {
+        id: "KASUS-01",
+        theme: "Konservasi Pesisir",
+        location: "Estuari Muara Sungai Mahakam",
+        elevation: "+2,45 mdpl",
+        elevationNum: 2.45,
+        ph: "6,8 (Netral)",
+        phNum: 6.8,
+        canopy: "78% (Rapat)",
+        canopyRatio: 0.85,
+        slope: "4,2 Derajat",
+        waterColor: 0x0ea5e9,
+        foliageColor: 0x15803d,
+        terrainTilt: 0.04,
+        description: "Tim survei geomatika dan pengelolaan lingkungan melakukan pengukuran titik kontrol geodesi pada zona transisi hutan mangrove. Kondisi perairan terpantau jernih dengan kerapatan vegetasi dominan Rhizophora yang berfungsi menahan abrasi pantai.",
+        sampleDraft: "Pengukuran pada patok geodesi menunjukkan elevasi lahan berada pada ketinggian +2,45 mdpl dengan nilai derajat keasaman air sebesar 6,8 dan tutupan tajuk mangrove mencapai 78%.",
+        editingSegments: [
+          {
+            id: "seg1",
+            wrong: "agar supaya",
+            correct: "agar",
+            explanation: "Kata 'agar' dan 'supaya' merupakan konjungsi tujuan yang bersinonim. Menggunakan keduanya sekaligus menyebabkan pemborosan kata (pleonasme).",
+            options: ["agar supaya", "agar", "demi untuk"]
+          },
+          {
+            id: "seg2",
+            wrong: "di lapangan",
+            correct: "di lapangan",
+            displayWrong: "dilapangan",
+            explanation: "Menurut EYD V, kata depan 'di' yang menunjukkan tempat (di lapangan) harus ditulis terpisah dari kata yang mengikutinya.",
+            options: ["dilapangan", "di lapangan", "di-lapangan"]
+          },
+          {
+            id: "seg3",
+            wrong: "menganalisa",
+            correct: "menganalisis",
+            explanation: "Bentuk baku dalam bahasa Indonesia sesuai KBBI dan EYD V adalah 'analisis' sehingga bentuk verbanya menjadi 'menganalisis'.",
+            options: ["menganalisa", "menganalisis", "meng-analisa"]
+          }
+        ],
+        buildSentence: (vals) => `Pengukuran titik kontrol geodesi dilakukan ${vals[1]} pada pagi hari ${vals[0]} tim survei dapat ${vals[2]} tingkat kerapatan tajuk mangrove serta kestabilan elevasi tanah secara akurat.`,
+        citation: {
+          author: "Nugroho, A., & Sari, D. P.",
+          year: "2024",
+          title: "Pemetaan Spasial Kerapatan Tajuk Mangrove Menggunakan Citra UAV dan Pengukuran Terestris di Pesisir Kalimantan Timur",
+          journal: "Jurnal Geomatika dan Lingkungan Tropis, 12(2), 114-126",
+          claims: [
+            { text: "Kerapatan tajuk mangrove di atas 75% berkorelasi positif dengan stabilitas elevasi sedimen estuari.", valid: true },
+            { text: "Seluruh kawasan estuari mengalami kerusakan total akibat peningkatan derajat keasaman air laut.", valid: false },
+            { text: "Pengukuran terestris tidak lagi diperlukan apabila citra satelit resolusi rendah sudah tersedia.", valid: false }
+          ],
+          formats: [
+            { text: "(Nugroho & Sari, 2024)", valid: true },
+            { text: "(Nugroho dan Sari, 2024: 114)", valid: false },
+            { text: "(Nugroho, A., & Sari, D. P., 2024)", valid: false },
+            { text: "(Nugroho et al., 2024)", valid: false }
+          ]
+        }
+      },
+      {
+        id: "KASUS-02",
+        theme: "Pemantauan DAS & Erosi",
+        location: "Sub-DAS Sungai Karang Mumus",
+        elevation: "+14,80 mdpl",
+        elevationNum: 14.8,
+        ph: "5,4 (Agak Asam)",
+        phNum: 5.4,
+        canopy: "42% (Sedang)",
+        canopyRatio: 0.45,
+        slope: "16,5 Derajat",
+        waterColor: 0xb45309,
+        foliageColor: 0x65a30d,
+        terrainTilt: 0.14,
+        description: "Pemantauan kontur lereng pada daerah aliran sungai menunjukkan adanya peningkatan kekeruhan air akibat limpasan sedimen permukaan. Tutupan vegetasi penyangga tebing sungai berkurang hingga 42% pada kelerengan 16,5 derajat.",
+        sampleDraft: "Hasil pemantauan sensor mencatat kemiringan lereng sebesar 16,5 derajat dengan elevasi +14,80 mdpl, sedangkan pH air sungai terukur pada angka 5,4 dengan tutupan tajuk 42%.",
+        editingSegments: [
+          {
+            id: "seg1",
+            wrong: "sangat curam sekali",
+            correct: "sangat curam",
+            explanation: "Penggunaan kata 'sangat' dan 'sekali' secara bersamaan melanggar kaidah kehematan kalimat efektif.",
+            options: ["sangat curam sekali", "sangat curam", "amat sangat curam"]
+          },
+          {
+            id: "seg2",
+            wrong: "diatas",
+            correct: "di atas",
+            explanation: "Kata depan 'di' yang menyatakan letak atau posisi (di atas) wajib ditulis terpisah sesuai kaidah EYD V.",
+            options: ["diatas", "di atas", "di-atas"]
+          },
+          {
+            id: "seg3",
+            wrong: "dan pemetaan",
+            correct: "dan memetakan",
+            explanation: "Kesejajaran bentuk (paralelisme): karena verba sebelumnya menggunakan awalan me- ('mengukur'), maka verba berikutnya harus sejajar menjadi 'memetakan'.",
+            options: ["dan pemetaan", "dan memetakan", "serta pemetaan"]
+          }
+        ],
+        buildSentence: (vals) => `Tim teknis mengamati kontur lereng yang ${vals[0]} ${vals[1]} bantaran sungai untuk mengukur debit aliran ${vals[2]} zona rawan erosi permukaan.`,
+        citation: {
+          author: "Prasetyo, B., Rahmawati, L., & Hidayat, T.",
+          year: "2023",
+          title: "Analisis Laju Erosi Permukaan Berbasis Sistem Informasi Geografis pada Lereng Daerah Aliran Sungai",
+          journal: "Jurnal Teknik Lingkungan dan Geodesi, 9(1), 45-58",
+          claims: [
+            { text: "Kelerengan di atas 15 derajat dengan tutupan tajuk di bawah 50% mempercepat limpasan sedimen ke badan sungai.", valid: true },
+            { text: "Kekeruhan air sungai sepenuhnya disebabkan oleh aktivitas pasang surut air laut pedalaman.", valid: false },
+            { text: "Penurunan pH air menjadi 5,4 menandakan kondisi perairan sangat basa dan bebas sedimen.", valid: false }
+          ],
+          formats: [
+            { text: "(Prasetyo et al., 2023)", valid: true },
+            { text: "(Prasetyo, Rahmawati, & Hidayat, 2023)", valid: false },
+            { text: "(Prasetyo dkk, 2023)", valid: false },
+            { text: "(Prasetyo et al, 2023, hal. 45)", valid: false }
+          ]
+        }
+      },
+      {
+        id: "KASUS-03",
+        theme: "Reklamasi Lahan Pascatambang",
+        location: "Zona Revegetasi Kutai Kartanegara",
+        elevation: "+48,20 mdpl",
+        elevationNum: 48.2,
+        ph: "4,9 (Asam)",
+        phNum: 4.9,
+        canopy: "31% (Jarang)",
+        canopyRatio: 0.3,
+        slope: "11,0 Derajat",
+        waterColor: 0x0d9488,
+        foliageColor: 0x4d7c0f,
+        terrainTilt: 0.09,
+        description: "Evaluasi topografi pascareklamasi menunjukkan permukaan lahan berteras dengan elevasi +48,20 mdpl. Kolam pengendap sedimen memiliki tingkat keasaman pH 4,9 sehingga memerlukan pemantauan berkala dan penanaman spesies pionir.",
+        sampleDraft: "Data titik ukur menunjukkan elevasi teras reklamasi berada pada +48,20 mdpl dengan kemiringan 11,0 derajat, sementara pH kolam pengendap tercatat 4,9 dan tutupan vegetasi baru mencapai 31%.",
+        editingSegments: [
+          {
+            id: "seg1",
+            wrong: "para responden-responden",
+            correct: "para pekerja",
+            explanation: "Kata 'para' sudah bermakna jamak sehingga tidak perlu diikuti bentuk kata ulang untuk menghindari kejamakan ganda.",
+            options: ["para pekerja-pekerja", "para pekerja", "banyak pekerja-pekerja"]
+          },
+          {
+            id: "seg2",
+            wrong: "kualitas",
+            correct: "kualitas",
+            displayWrong: "kwalitas",
+            explanation: "Penulisan kata serapan yang baku menurut EYD V adalah 'kualitas', bukan 'kwalitas'.",
+            options: ["kwalitas", "kualitas", "kualitet"]
+          },
+          {
+            id: "seg3",
+            wrong: "di karenakan",
+            correct: "disebabkan oleh",
+            explanation: "Imbuhan 'di-' pada kata kerja pasif ('disebabkan') ditulis serangkai, sekaligus lebih baku daripada bentuk tidak baku 'di karenakan'.",
+            options: ["di karenakan", "disebabkan oleh", "dikarenakan oleh karena"]
+          }
+        ],
+        buildSentence: (vals) => `Setiap pagi ${vals[0]} lapangan memeriksa ${vals[1]} air kolam pengendap yang mengalami penurunan derajat keasaman ${vals[2]} oksidasi mineral tanah.`,
+        citation: {
+          author: "Wijaya, H., & Kusuma, M.",
+          year: "2025",
+          title: "Evaluasi Kestabilan Lereng Terasering dan Kualitas Air Asam Tambang pada Lahan Reklamasi Tropis",
+          journal: "Jurnal Rekayasa Lingkungan & Geospasial, 14(3), 201-215",
+          claims: [
+            { text: "Pengelolaan kolam pengendap serta pemantauan kestabilan terasering krusial untuk menetralkan air asam pada lahan revegetasi.", valid: true },
+            { text: "Lahan berteras pada elevasi tinggi tidak memerlukan pemantauan derajat keasaman air.", valid: false },
+            { text: "Tutupan vegetasi sebesar 31% menandakan kawasan hutan primer yang belum pernah terganggu.", valid: false }
+          ],
+          formats: [
+            { text: "(Wijaya & Kusuma, 2025)", valid: true },
+            { text: "(Wijaya and Kusuma 2025)", valid: false },
+            { text: "(H. Wijaya & M. Kusuma, 2025)", valid: false },
+            { text: "(Wijaya, 2025)", valid: false }
+          ]
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 2. STATE APLIKASI & PROGRES PEMBELAJARAN
+    // =========================================================================
+    let currentScenarioIndex = 0;
+    let activeScenario = JSON.parse(JSON.stringify(presetScenarios[0]));
+    let currentStep = 1;
+    let viewMode = "3d"; // '3d' atau 'ar'
+    let cameraStream = null;
+    let remainingSeconds = 18 * 60; // 18 Menit (1080 detik)
+
+    const progressState = {
+      step1Done: false,
+      step1Score: 0,
+      step1Text: "",
+      step1Feedback: "",
+      step2Done: false,
+      step2Score: 0,
+      step2Selections: {},
+      step3Done: false,
+      step3Score: 0,
+      selectedClaimIdx: null,
+      selectedFormatIdx: null
+    };
+
+    // =========================================================================
+    // 3. INISIALISASI THREE.JS DIORAMA 3D INTERAKTIF
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let dioramaGroup, waterMesh, terrainMesh, treesGroup, sensorBeacon, benchmarkGroup, gridHelper;
+    let hotspotAnchors = {}; // Menyimpan objek 3D acuan untuk proyeksi pin 2D
+    let pulseScale = 1;
+    let sensorPulsing = false;
+    let gridVisible = false;
+
+    function initThreeJS() {
+      const container = document.getElementById("three-canvas-container");
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.FogExp2(0x0f172a, 0.032);
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+      camera.position.set(11, 8.5, 12);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls untuk rotasi 360 & zoom
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 5;
+      controls.maxDistance = 24;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+      // Pencahayaan Realistis
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      dirLight.position.set(10, 18, 10);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      scene.add(dirLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+      rimLight.position.set(-10, 6, -10);
+      scene.add(rimLight);
+
+      // Grup Utama Diorama
+      dioramaGroup = new THREE.Group();
+      scene.add(dioramaGroup);
+
+      buildDioramaEnvironment();
+
+      // Raycaster untuk klik langsung pada objek 3D
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+
+      renderer.domElement.addEventListener("pointerdown", (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+      });
+
+      renderer.domElement.addEventListener("pointerup", (e) => {
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist > 6) return; // Abaikan jika pengguna sedang memutar kamera (drag)
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointer, camera);
+        const intersects = raycaster.intersectObjects(dioramaGroup.children, true);
+        if (intersects.length > 0) {
+          let obj = intersects[0].object;
+          while (obj && !obj.userData.hotspotStep) {
+            obj = obj.parent;
+          }
+          if (obj && obj.userData.hotspotStep) {
+            selectStep(obj.userData.hotspotStep);
+            if (obj.userData.hotspotStep === 1) {
+              triggerSensorPulse();
+            }
+          }
+        }
+      });
+
+      window.addEventListener("resize", onWindowResize);
+      animate();
+    }
+
+    function buildDioramaEnvironment() {
+      // Bersihkan isi diorama jika dibangun ulang
+      while (dioramaGroup.children.length > 0) {
+        dioramaGroup.remove(dioramaGroup.children[0]);
+      }
+
+      // 1. Alas Penampang Geologi (Cross-section base)
+      const baseGeo = new THREE.BoxGeometry(12, 1.2, 10);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -0.6;
+      baseMesh.receiveShadow = true;
+      dioramaGroup.add(baseMesh);
+
+      // 2. Kontur Daratan Berundak (Terrain)
+      const terrainGeo = new THREE.BoxGeometry(7.2, 1.4, 9.6, 16, 4, 16);
+      // Modifikasi verteks untuk membentuk kontur undakan alami
+      const posAttr = terrainGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const y = posAttr.getY(i);
+        const z = posAttr.getZ(i);
+        if (y > 0) {
+          const slopeFactor = (x + 3.6) * activeScenario.terrainTilt * 2.2;
+          const wave = Math.sin(x * 0.9) * Math.cos(z * 0.8) * 0.25;
+          posAttr.setY(i, y + slopeFactor + wave);
+        }
+      }
+      terrainGeo.computeVertexNormals();
+
+      const terrainMat = new THREE.MeshStandardMaterial({
+        color: 0x4d7c0f,
+        roughness: 0.8,
+        flatShading: true
+      });
+      terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      terrainMesh.position.set(-2.2, 0.5, 0);
+      terrainMesh.castShadow = true;
+      terrainMesh.receiveShadow = true;
+      dioramaGroup.add(terrainMesh);
+
+      // 3. Badan Perairan / Sungai Estuari
+      const waterGeo = new THREE.BoxGeometry(4.6, 0.75, 9.6);
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: activeScenario.waterColor,
+        roughness: 0.2,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.88
+      });
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.set(3.5, 0.35, 0);
+      waterMesh.receiveShadow = true;
+      dioramaGroup.add(waterMesh);
+
+      // 4. Grid Kontur Geomatika (Toggleable)
+      gridHelper = new THREE.GridHelper(12, 16, 0x34d399, 0x34d399);
+      gridHelper.position.y = 1.65;
+      gridHelper.visible = gridVisible;
+      dioramaGroup.add(gridHelper);
+
+      // 5. TITIK INTERAKSI 1: Patok Geodesi (Benchmark) & Sensor Kualitas Air
+      benchmarkGroup = new THREE.Group();
+      benchmarkGroup.position.set(-0.5, 1.35, 1.8);
+      benchmarkGroup.userData.hotspotStep = 1;
+
+      // Pilar beton patok geodesi
+      const pillarGeo = new THREE.CylinderGeometry(0.32, 0.38, 1.1, 8);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+      pillar.castShadow = true;
+      benchmarkGroup.add(pillar);
+
+      // Tripod / Tiang Prisma Ukur
+      const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.5, 8);
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.3 });
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.y = 1.1;
+      benchmarkGroup.add(pole);
+
+      // Suar Sensor Telemetri Berdenyut
+      const beaconGeo = new THREE.SphereGeometry(0.24, 16, 16);
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.6
+      });
+      sensorBeacon = new THREE.Mesh(beaconGeo, beaconMat);
+      sensorBeacon.position.y = 1.9;
+      benchmarkGroup.add(sensorBeacon);
+
+      dioramaGroup.add(benchmarkGroup);
+      hotspotAnchors.pin1 = sensorBeacon;
+
+      // 6. TITIK INTERAKSI 2: Zona Vegetasi Pohon Mangrove
+      treesGroup = new THREE.Group();
+      treesGroup.userData.hotspotStep = 2;
+      const treeCount = Math.max(4, Math.round(activeScenario.canopyRatio * 14));
+      const treePositions = [
+        [-2.8, 1.4, -2.5], [-1.5, 1.3, -1.2], [-3.4, 1.5, 0.2],
+        [-2.1, 1.4, 2.8], [-4.1, 1.6, -1.8], [-0.9, 1.2, -3.2],
+        [-3.8, 1.6, 2.4], [-1.8, 1.3, 0.4], [-4.5, 1.7, 1.1],
+        [-2.6, 1.4, -0.5], [-0.6, 1.2, -0.8], [-3.2, 1.5, -3.6]
+      ];
+
+      let anchorTree = null;
+      for (let i = 0; i < Math.min(treeCount, treePositions.length); i++) {
+        const [tx, ty, tz] = treePositions[i];
+        const tree = createMangroveTree(activeScenario.foliageColor);
+        tree.position.set(tx, ty, tz);
+        const scale = 0.8 + (i % 3) * 0.22;
+        tree.scale.set(scale, scale, scale);
+        treesGroup.add(tree);
+        if (i === 1) anchorTree = tree;
+      }
+      dioramaGroup.add(treesGroup);
+      hotspotAnchors.pin2 = anchorTree || treesGroup;
+
+      // 7. TITIK INTERAKSI 3: Papan Informasi Kajian & Stasiun Rujukan Ilmiah
+      const boardGroup = new THREE.Group();
+      boardGroup.position.set(-3.6, 1.75, -2.8);
+      boardGroup.rotation.y = Math.PI / 5;
+      boardGroup.userData.hotspotStep = 3;
+
+      const postGeo = new THREE.BoxGeometry(0.14, 1.4, 0.14);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+      const postL = new THREE.Mesh(postGeo, postMat);
+      postL.position.x = -0.55;
+      const postR = new THREE.Mesh(postGeo, postMat);
+      postR.position.x = 0.55;
+      boardGroup.add(postL, postR);
+
+      const panelGeo = new THREE.BoxGeometry(1.45, 0.95, 0.12);
+      const panelMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.3 });
+      const panelMesh = new THREE.Mesh(panelGeo, panelMat);
+      panelMesh.position.y = 0.65;
+      panelMesh.castShadow = true;
+      boardGroup.add(panelMesh);
+
+      dioramaGroup.add(boardGroup);
+      hotspotAnchors.pin3 = panelMesh;
+    }
+
+    function createMangroveTree(foliageHex) {
+      const group = new THREE.Group();
+      // Akar tunjang khas mangrove
+      const rootMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      for (let r = 0; r < 4; r++) {
+        const angle = (r * Math.PI) / 2;
+        const rootGeo = new THREE.CylinderGeometry(0.04, 0.06, 0.8, 6);
+        const root = new THREE.Mesh(rootGeo, rootMat);
+        root.position.set(Math.cos(angle) * 0.18, 0.35, Math.sin(angle) * 0.18);
+        root.rotation.z = Math.cos(angle) * -0.35;
+        root.rotation.x = Math.sin(angle) * 0.35;
+        group.add(root);
+      }
+      // Batang utama
+      const trunkGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.9, 7);
+      const trunk = new THREE.Mesh(trunkGeo, rootMat);
+      trunk.position.y = 0.8;
+      trunk.castShadow = true;
+      group.add(trunk);
+
+      // Tajuk daun polihedral
+      const crownGeo = new THREE.DodecahedronGeometry(0.65, 1);
+      const crownMat = new THREE.MeshStandardMaterial({
+        color: foliageHex,
+        roughness: 0.75,
+        flatShading: true
+      });
+      const crown = new THREE.Mesh(crownGeo, crownMat);
+      crown.position.y = 1.55;
+      crown.castShadow = true;
+      group.add(crown);
+
+      return group;
+    }
+
+    function updateHotspotScreenPositions() {
+      if (!camera || !renderer) return;
+      const container = document.getElementById("three-canvas-container");
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      const pins = [
+        { id: "pin-1", anchor: hotspotAnchors.pin1, offsetY: 0.55 },
+        { id: "pin-2", anchor: hotspotAnchors.pin2, offsetY: 2.2 },
+        { id: "pin-3", anchor: hotspotAnchors.pin3, offsetY: 0.8 }
+      ];
+
+      pins.forEach((item) => {
+        const el = document.getElementById(item.id);
+        if (!item.anchor || !el) return;
+
+        const worldPos = new THREE.Vector3();
+        item.anchor.getWorldPosition(worldPos);
+        worldPos.y += item.offsetY;
+
+        const projected = worldPos.project(camera);
+        // Sembunyikan jika berada di belakang kamera
+        if (projected.z > 1) {
+          el.style.display = "none";
+          return;
+        }
+        el.style.display = "flex";
+        const x = (projected.x * 0.5 + 0.5) * width;
+        const y = (-(projected.y * 0.5) + 0.5) * height;
+        el.style.left = `${Math.max(45, Math.min(width - 45, x))}px`;
+        el.style.top = `${Math.max(30, Math.min(height - 30, y))}px`;
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (controls) controls.update();
+
+      // Animasi gelombang lembut air & denyut sensor
+      const time = Date.now() * 0.002;
+      if (waterMesh) {
+        waterMesh.position.y = 0.35 + Math.sin(time) * 0.025;
+      }
+      if (sensorBeacon) {
+        if (sensorPulsing) {
+          pulseScale = 1 + Math.sin(time * 6) * 0.35;
+          sensorBeacon.scale.set(pulseScale, pulseScale, pulseScale);
+        } else {
+          sensorBeacon.scale.set(1, 1, 1);
+        }
+      }
+
+      updateHotspotScreenPositions();
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById("three-canvas-container");
+      if (!container || !camera || !renderer) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    function resetCamera() {
+      if (!camera || !controls) return;
+      camera.position.set(11, 8.5, 12);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+      showToast("Sudut pandang diorama 3D dikembalikan ke posisi awal.", "info");
+    }
+
+    // =========================================================================
+    // 4. MODE EKSPLORASI 3D VS MODE KAMERA WEBAR (DENGAN FALLBACK AMAN)
+    // =========================================================================
+    async function setViewMode(mode) {
+      viewMode = mode;
+      const btn3d = document.getElementById("btn-mode-3d");
+      const btnAr = document.getElementById("btn-mode-ar");
+      const videoEl = document.getElementById("ar-camera-feed");
+      const simBg = document.getElementById("ar-simulated-bg");
+
+      if (mode === "3d") {
+        btn3d.className = "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition flex items-center gap-1.5";
+        btnAr.className = "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5";
+        videoEl.classList.add("hidden");
+        simBg.classList.add("hidden");
+        stopCameraStream();
+        scene.background = new THREE.Color(0x0f172a);
+        scene.fog = new THREE.FogExp2(0x0f172a, 0.032);
+        showToast("Beralih ke Mode Eksplorasi 3D Interaktif.", "info");
+      } else {
+        btnAr.className = "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition flex items-center gap-1.5";
+        btn3d.className = "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5";
+        
+        // Jadikan latar Three.js transparan agar objek 3D melayang di atas kamera AR
+        scene.background = null;
+        scene.fog = null;
+
+        try {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: "environment" },
+              audio: false
+            });
+            videoEl.srcObject = cameraStream;
+            videoEl.classList.remove("hidden");
+            simBg.classList.add("hidden");
+            showToast("Mode Kamera WebAR aktif! Arahkan kamera ke meja untuk menempatkan model 3D.", "success");
+          } else {
+            throw new Error("Kamera tidak didukung peramban");
+          }
+        } catch (err) {
+          // Fallback otomatis ke kanvas latar simulasi AR tanpa error mengganggu
+          videoEl.classList.add("hidden");
+          simBg.classList.remove("hidden");
+          showToast("Kamera perangkat tidak tersedia. Menggunakan Mode Simulasi Permukaan WebAR.", "info");
+        }
+      }
+    }
+
+    function stopCameraStream() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+      }
+    }
+
+    // =========================================================================
+    // 5. INTEGRASI GENAI: GENERATOR STUDI KASUS VISUAL & EVALUATOR SCAFFOLDING
+    // =========================================================================
+    async function fetchGeminiWithRetry(payload, maxRetries = 3) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      let delay = 1000;
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return await response.json();
+        } catch (err) {
+          if (attempt === maxRetries - 1) throw err;
+          await new Promise((res) => setTimeout(res, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    async function generateNewScenario() {
+      const btn = document.getElementById("btn-generate-case");
+      const icon = document.getElementById("icon-genai-spin");
+      btn.disabled = true;
+      icon.classList.add("animate-spin");
+
+      // Berpindah ke skenario berikutnya sambil memperkaya variasi parameter melalui GenAI
+      currentScenarioIndex = (currentScenarioIndex + 1) % presetScenarios.length;
+      const baseTemplate = JSON.parse(JSON.stringify(presetScenarios[currentScenarioIndex]));
+
+      // Variasikan angka telemetri secara dinamis agar tiap sesi terasa segar
+      const deltaElev = (Math.random() * 1.4 - 0.7).toFixed(2);
+      const newElev = Math.max(0.5, (baseTemplate.elevationNum + parseFloat(deltaElev))).toFixed(2);
+      const newPh = Math.min(8.2, Math.max(4.2, (baseTemplate.phNum + (Math.random() * 0.6 - 0.3)))).toFixed(1);
+      const newCanopy = Math.min(95, Math.max(20, Math.round(baseTemplate.canopyRatio * 100 + (Math.random() * 12 - 6))));
+
+      baseTemplate.id = `KASUS-0${Math.floor(Math.random() * 89 + 10)}`;
+      baseTemplate.elevation = `+${newElev} mdpl`;
+      baseTemplate.elevationNum = parseFloat(newElev);
+      baseTemplate.ph = `${newPh} (${newPh < 6.0 ? "Asam" : newPh > 7.5 ? "Basa" : "Netral"})`;
+      baseTemplate.phNum = parseFloat(newPh);
+      baseTemplate.canopy = `${newCanopy}% (${newCanopy >= 70 ? "Rapat" : newCanopy >= 45 ? "Sedang" : "Jarang"})`;
+      baseTemplate.canopyRatio = newCanopy / 100;
+      baseTemplate.sampleDraft = `Pengukuran sensor pada ${baseTemplate.location} mencatat elevasi lahan sebesar +${newElev} mdpl dengan derajat keasaman air ${newPh} serta tutupan tajuk vegetasi mencapai ${newCanopy}%.`;
+
+      try {
+        const prompt = `Buatlah 2 kalimat deskripsi konteks lapangan singkat (maksimal 45 kata) dalam Bahasa Indonesia baku untuk mahasiswa Teknologi Geomatika dan Pengelolaan Lingkungan di lokasi "${baseTemplate.location}" dengan elevasi +${newElev} mdpl, pH air ${newPh}, dan tutupan tajuk ${newCanopy}%. Jangan gunakan tanda pisah (em-dash atau en-dash).`;
+        const result = await fetchGeminiWithRetry({
+          contents: [{ parts: [{ text: prompt }] }]
+        });
+        const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (generatedText) {
+          baseTemplate.description = generatedText.replace(/[—–]/g, ", ").trim();
+        }
+      } catch (e) {
+        // Menggunakan deskripsi terkurasi apabila API belum terhubung
+        baseTemplate.description = `Tim survei lapangan melakukan pengukuran geodesi dan kualitas lingkungan di ${baseTemplate.location}. Data telemetri menunjukkan elevasi permukaan +${newElev} mdpl, pH perairan ${newPh}, serta tutupan vegetasi sebesar ${newCanopy}%.`;
+      }
+
+      activeScenario = baseTemplate;
+      resetProgressForNewScenario();
+      renderScenarioToUI();
+      buildDioramaEnvironment();
+
+      btn.disabled = false;
+      icon.classList.remove("animate-spin");
+      showToast(`Variasi studi kasus visual baru (${activeScenario.id}) berhasil dimuat ke ruang 3D!`, "success");
+    }
+
+    function resetProgressForNewScenario() {
+      progressState.step1Done = false;
+      progressState.step1Score = 0;
+      progressState.step1Text = "";
+      progressState.step2Done = false;
+      progressState.step2Score = 0;
+      progressState.step2Selections = {};
+      progressState.step3Done = false;
+      progressState.step3Score = 0;
+      progressState.selectedClaimIdx = null;
+      progressState.selectedFormatIdx = null;
+
+      document.getElementById("student-fact-input").value = "";
+      document.getElementById("genai-feedback-box").classList.add("hidden");
+      document.getElementById("telemetry-readout").classList.add("hidden");
+      document.getElementById("editing-feedback-box").classList.add("hidden");
+      document.getElementById("citation-feedback-box").classList.add("hidden");
+      updateOverallProgressUI();
+    }
+
+    // Evaluasi Diagnostik Scaffolding GenAI pada Titik Interaksi 1
+    async function evaluateFactWithGenAI() {
+      const inputEl = document.getElementById("student-fact-input");
+      const text = inputEl.value.trim();
+      if (text.length < 15) {
+        showToast("Tuliskan minimal 1 kalimat deskripsi teknis yang lengkap terlebih dahulu.", "warning");
+        return;
+      }
+
+      const btn = document.getElementById("btn-eval-genai");
+      btn.disabled = true;
+      btn.innerHTML = `<span>Menganalisis Kalimat...</span>`;
+
+      let score = 0;
+      let feedback = "";
+
+      try {
+        const systemInstruction = "Anda adalah dosen Bahasa Indonesia pada pendidikan tinggi vokasi (Geomatika & Pengelolaan Lingkungan). Evaluasi kalimat deskripsi teknis mahasiswa berdasarkan data lapangan. Terapkan pendekatan scaffolding: berikan apresiasi, tunjukkan letak opini subjektif atau ketidaklengkapan data secara spesifik, dan berikan petunjuk perbaikan tanpa menuliskan kalimat jawaban jadi. Dilarang keras menggunakan tanda pisah (— atau –).";
+        const userQuery = `Data Lapangan: Lokasi=${activeScenario.location}, Elevasi=${activeScenario.elevation}, pH=${activeScenario.ph}, Tutupan Tajuk=${activeScenario.canopy}. Tulisan Mahasiswa: "${text}". Berikan respons JSON dengan format: {"skor": number_0_sampai_100, "umpan_balik": "string_maksimal_60_kata"}`;
+
+        const result = await fetchGeminiWithRetry({
+          contents: [{ parts: [{ text: userQuery }] }],
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        });
+
+        const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const parsed = JSON.parse(rawJson);
+        score = Math.min(100, Math.max(40, Number(parsed.skor) || 85));
+        feedback = (parsed.umpan_balik || "").replace(/[—–]/g, ", ");
+      } catch (err) {
+        // Evaluator heuristik bahasa Indonesia sebagai fallback instan
+        const evalLocal = runLocalLinguisticEvaluator(text);
+        score = evalLocal.score;
+        feedback = evalLocal.feedback;
+      }
+
+      progressState.step1Done = score >= 70;
+      progressState.step1Score = score;
+      progressState.step1Text = text;
+      progressState.step1Feedback = feedback;
+
+      const fbBox = document.getElementById("genai-feedback-box");
+      const fbText = document.getElementById("genai-feedback-text");
+      const scoreBadge = document.getElementById("step1-score-badge");
+
+      fbBox.classList.remove("hidden");
+      fbText.textContent = feedback;
+      scoreBadge.textContent = `Skor: ${score}/100`;
+      scoreBadge.className = `text-xs font-bold px-2 py-0.5 rounded text-white ${score >= 70 ? "bg-emerald-600" : "bg-amber-600"}`;
+
+      btn.disabled = false;
+      btn.innerHTML = `<span>Evaluasi Diagnostik GenAI</span><svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>`;
+
+      updateOverallProgressUI();
+      if (score >= 70) {
+        showToast("Titik Interaksi 1 tercapai! Silakan lanjut ke Titik Interaksi 2.", "success");
+      } else {
+        showToast("Perbaiki kalimat Anda sesuai petunjuk scaffolding GenAI di bawah.", "warning");
+      }
+    }
+
+    function runLocalLinguisticEvaluator(text) {
+      const lower = text.toLowerCase();
+      const subjectiveWords = ["indah", "bagus", "buruk", "jelek", "menakjubkan", "parah", "cantik", "mengerikan", "sangat baik"];
+      const foundSubjective = subjectiveWords.filter((w) => lower.includes(w));
+
+      const hasElev = lower.includes("mdpl") || lower.includes(String(activeScenario.elevationNum).replace(".", ",")) || lower.includes(String(activeScenario.elevationNum));
+      const hasPh = lower.includes("ph") || lower.includes("keasaman") || lower.includes(String(activeScenario.phNum).replace(".", ","));
+      const hasCanopy = lower.includes("tajuk") || lower.includes("vegetasi") || lower.includes("%");
+
+      let score = 55;
+      if (hasElev) score += 15;
+      if (hasPh) score += 15;
+      if (hasCanopy) score += 15;
+      if (foundSubjective.length > 0) score -= 25;
+      score = Math.max(35, Math.min(100, score));
+
+      if (foundSubjective.length > 0) {
+        return {
+          score,
+          feedback: `Kalimat Anda masih memuat kata bermakna opini subjektif (${foundSubjective.join(", ")}). Dalam laporan teknis geomatika dan lingkungan, ganti penilaian rasa tersebut dengan angka pengukuran sensor secara lugas agar teruji secara ilmiah.`
+        };
+      }
+      if (!hasElev || !hasPh) {
+        return {
+          score,
+          feedback: `Struktur kalimat sudah cukup objektif, namun data telemetri utama belum lengkap. Coba cantumkan angka elevasi patok (${activeScenario.elevation}) beserta parameter pH perairan (${activeScenario.ph}) dalam pola kalimat aktif yang jelas.`
+        };
+      }
+      return {
+        score,
+        feedback: `Sangat baik! Kalimat deskripsi teknis Anda telah menyajikan fakta lapangan secara objektif, terukur sesuai data sensor (${activeScenario.elevation} dan pH ${activeScenario.phNum}), serta bebas dari bias opini subjektif.`
+      };
+    }
+
+    // =========================================================================
+    // 6. INTERAKSI OBJEK 3D & RENDERING PANEL PEDAGOGIS (TITIK 1, 2, 3, 4)
+    // =========================================================================
+    function triggerSensorPulse() {
+      sensorPulsing = true;
+      const statusEl = document.getElementById("sensor-scan-status");
+      const readoutEl = document.getElementById("telemetry-readout");
+      statusEl.textContent = "Memindai sensor...";
+      statusEl.className = "text-[11px] font-mono-code text-emerald-600 font-bold";
+
+      setTimeout(() => {
+        sensorPulsing = false;
+        statusEl.textContent = "Data Terkunci";
+        readoutEl.classList.remove("hidden");
+        readoutEl.innerHTML = `
+          <div class="font-bold text-emerald-800 mb-1">Hasil Pemindaian Patok & Sensor (${activeScenario.id}):</div>
+          <div>• Titik Kontrol Geodesi: Elevasi ${activeScenario.elevation} | Kemiringan ${activeScenario.slope}</div>
+          <div>• Sensor Kualitas Air & Tajuk: pH ${activeScenario.ph} | Tutupan Tajuk ${activeScenario.canopy}</div>
+        `;
+        showToast("Data sensor lapangan berhasil diekstrak dari objek 3D!", "success");
+      }, 800);
+    }
+
+    function toggleGridOverlay() {
+      gridVisible = !gridVisible;
+      if (gridHelper) gridHelper.visible = gridVisible;
+      showToast(gridVisible ? "Grid kontur geomatika ditampilkan." : "Grid kontur geomatika disembunyikan.", "info");
+    }
+
+    function insertSampleDraft() {
+      document.getElementById("student-fact-input").value = activeScenario.sampleDraft;
+    }
+
+    function renderScenarioToUI() {
+      // Update HUD
+      document.getElementById("badge-case-id").textContent = `#${activeScenario.id}`;
+      document.getElementById("hud-location-name").textContent = activeScenario.location;
+      document.getElementById("hud-elevation").textContent = activeScenario.elevation;
+      document.getElementById("hud-ph").textContent = activeScenario.ph;
+      document.getElementById("hud-canopy").textContent = activeScenario.canopy;
+      document.getElementById("hud-slope").textContent = activeScenario.slope;
+      document.getElementById("scenario-theme-badge").textContent = activeScenario.theme;
+      document.getElementById("scenario-description").textContent = activeScenario.description;
+
+      // Render Titik 2: Penyuntingan EYD V
+      renderStep2Paragraph();
+
+      // Render Titik 3: Sitasi Ilmiah APA
+      renderStep3Citation();
+    }
+
+    // --- Logika Titik 2: Penyuntingan EYD V ---
+    function renderStep2Paragraph() {
+      const container = document.getElementById("editing-paragraph-container");
+      const currentVals = activeScenario.editingSegments.map((seg, idx) => {
+        const chosen = progressState.step2Selections[idx];
+        const label = chosen || seg.displayWrong || seg.wrong;
+        const isCorrect = chosen === seg.correct;
+        const badgeStyle = isCorrect
+          ? "bg-emerald-100 text-emerald-900 border-b-2 border-emerald-600"
+          : "bg-amber-100 text-amber-900 border-b-2 border-amber-500 animate-pulse";
+        return `<button onclick="openSegmentOptions(${idx})" class="px-1.5 py-0.5 rounded font-semibold ${badgeStyle} hover:opacity-80 transition cursor-pointer">${label}</button>`;
+      });
+
+      container.innerHTML = activeScenario.buildSentence(currentVals);
+    }
+
+    function openSegmentOptions(segIdx) {
+      const seg = activeScenario.editingSegments[segIdx];
+      const promptLabel = document.getElementById("editing-prompt-label");
+      const choicesContainer = document.getElementById("editing-choices-container");
+
+      promptLabel.textContent = `Sunting Bagian ke-${segIdx + 1}: Pilih bentuk yang paling tepat sesuai EYD V dan prinsip kalimat efektif:`;
+      choicesContainer.innerHTML = "";
+
+      seg.options.forEach((opt) => {
+        const btn = document.createElement("button");
+        const isSelected = progressState.step2Selections[segIdx] === opt;
+        btn.className = `text-left px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center justify-between ${
+          isSelected
+            ? "bg-sky-600 text-white border-sky-600"
+            : "bg-white hover:bg-sky-50 text-slate-800 border-slate-300"
+        }`;
+        btn.innerHTML = `<span>${opt}</span><span class="text-[10px] opacity-75">Pilih Perbaikan</span>`;
+        btn.onclick = () => applySegmentChoice(segIdx, opt);
+        choicesContainer.appendChild(btn);
+      });
+    }
+
+    function applySegmentChoice(segIdx, chosenOption) {
+      progressState.step2Selections[segIdx] = chosenOption;
+      renderStep2Paragraph();
+      openSegmentOptions(segIdx);
+
+      const seg = activeScenario.editingSegments[segIdx];
+      const fbBox = document.getElementById("editing-feedback-box");
+      fbBox.classList.remove("hidden");
+
+      if (chosenOption === seg.correct) {
+        fbBox.className = "p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed";
+        fbBox.innerHTML = `<strong>Tepat!</strong> ${seg.explanation}`;
+      } else {
+        fbBox.className = "p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed";
+        fbBox.innerHTML = `<strong>Belum Tepat:</strong> Pilihan "${chosenOption}" masih menyalahi kaidah kehematan atau ejaan baku EYD V. Silakan pilih opsi lainnya.`;
+      }
+
+      // Hitung skor Titik 2
+      let correctCount = 0;
+      activeScenario.editingSegments.forEach((s, idx) => {
+        if (progressState.step2Selections[idx] === s.correct) correctCount++;
+      });
+
+      progressState.step2Score = Math.round((correctCount / activeScenario.editingSegments.length) * 100);
+      progressState.step2Done = correctCount === activeScenario.editingSegments.length;
+      updateOverallProgressUI();
+
+      if (progressState.step2Done) {
+        showToast("Seluruh bagian paragraf berhasil disunting sesuai EYD V!", "success");
+      }
+    }
+
+    // --- Logika Titik 3: Sitasi APA ---
+    function renderStep3Citation() {
+      const cit = activeScenario.citation;
+      const sourceCard = document.getElementById("citation-source-card");
+      sourceCard.innerHTML = `
+        <div class="font-semibold text-slate-900">${cit.author} (${cit.year}).</div>
+        <div class="italic text-slate-700">${cit.title}.</div>
+        <div class="text-slate-500">${cit.journal}.</div>
+      `;
+
+      const claimContainer = document.getElementById("citation-claim-options");
+      claimContainer.innerHTML = "";
+      cit.claims.forEach((c, idx) => {
+        const btn = document.createElement("button");
+        btn.id = `claim-opt-${idx}`;
+        btn.className = "w-full text-left p-2.5 rounded-xl border border-slate-300 bg-white hover:bg-indigo-50/60 text-xs text-slate-800 transition";
+        btn.textContent = c.text;
+        btn.onclick = () => selectCitationClaim(idx);
+        claimContainer.appendChild(btn);
+      });
+
+      const formatContainer = document.getElementById("citation-format-options");
+      formatContainer.innerHTML = "";
+      cit.formats.forEach((f, idx) => {
+        const btn = document.createElement("button");
+        btn.id = `format-opt-${idx}`;
+        btn.className = "text-left px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-indigo-50/60 font-mono-code text-xs text-slate-800 transition";
+        btn.textContent = f.text;
+        btn.onclick = () => selectCitationFormat(idx);
+        formatContainer.appendChild(btn);
+      });
+    }
+
+    function selectCitationClaim(idx) {
+      progressState.selectedClaimIdx = idx;
+      activeScenario.citation.claims.forEach((_, i) => {
+        const el = document.getElementById(`claim-opt-${i}`);
+        el.className = i === idx
+          ? "w-full text-left p-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-xs font-semibold text-indigo-950 transition"
+          : "w-full text-left p-2.5 rounded-xl border border-slate-300 bg-white hover:bg-indigo-50/60 text-xs text-slate-800 transition";
+      });
+    }
+
+    function selectCitationFormat(idx) {
+      progressState.selectedFormatIdx = idx;
+      activeScenario.citation.formats.forEach((_, i) => {
+        const el = document.getElementById(`format-opt-${i}`);
+        el.className = i === idx
+          ? "text-left px-3 py-2 rounded-xl border-2 border-indigo-600 bg-indigo-50 font-mono-code text-xs font-bold text-indigo-950 transition"
+          : "text-left px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-indigo-50/60 font-mono-code text-xs text-slate-800 transition";
+      });
+    }
+
+    function validateCitationStep() {
+      if (progressState.selectedClaimIdx === null || progressState.selectedFormatIdx === null) {
+        showToast("Pilih pernyataan sintesis dan format sitasi APA terlebih dahulu.", "warning");
+        return;
+      }
+
+      const claimValid = activeScenario.citation.claims[progressState.selectedClaimIdx].valid;
+      const formatValid = activeScenario.citation.formats[progressState.selectedFormatIdx].valid;
+      const fbBox = document.getElementById("citation-feedback-box");
+      fbBox.classList.remove("hidden");
+
+      let score = 0;
+      if (claimValid) score += 50;
+      if (formatValid) score += 50;
+
+      progressState.step3Score = score;
+      progressState.step3Done = score === 100;
+      updateOverallProgressUI();
+
+      if (score === 100) {
+        fbBox.className = "p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed";
+        fbBox.innerHTML = `<strong>Validasi Berhasil (100/100)!</strong> Sintesis temuan lapangan selaras dengan jurnal rujukan, dan format penulisan <em>in-text citation</em> telah mengikuti standar APA edisi ke-7 (nama belakang penulis dan tahun terbit dipisahkan tanda koma).`;
+        showToast("Titik Interaksi 3 selesai! Silakan buka tab Portofolio untuk mengunduh laporan.", "success");
+      } else {
+        fbBox.className = "p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed";
+        fbBox.innerHTML = `<strong>Skor ${score}/100:</strong> ${!claimValid ? "Pernyataan sintesis belum sesuai dengan data telemetri 3D. " : ""}${!formatValid ? "Format sitasi APA edisi ke-7 hanya mencantumkan nama belakang penulis (gunakan '&' untuk 2 penulis, atau 'et al.' untuk 3 penulis ke atas) diikuti tahun terbit." : ""}`;
+        showToast("Periksa kembali pilihan sitasi Anda.", "warning");
+      }
+    }
+
+    // =========================================================================
+    // 7. NAVIGASI STEPPER, PERHITUNGAN SKOR & EKSPOR PORTOFOLIO
+    // =========================================================================
+    function selectStep(stepNum) {
+      currentStep = stepNum;
+      for (let i = 1; i <= 4; i++) {
+        const panel = document.getElementById(`panel-step-${i}`);
+        const tab = document.getElementById(`tab-step-${i}`);
+        if (i === stepNum) {
+          panel.classList.remove("hidden");
+          tab.className = "py-2 px-2 rounded-xl text-xs font-bold bg-emerald-600 text-white transition flex flex-col items-center gap-0.5 shadow-sm";
+        } else {
+          panel.classList.add("hidden");
+          tab.className = "py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex flex-col items-center gap-0.5";
+        }
+      }
+
+      document.getElementById("btn-prev-step").disabled = stepNum === 1;
+      const nextBtn = document.getElementById("btn-next-step");
+      if (stepNum === 4) {
+        nextBtn.textContent = "Selesai & Tinjau";
+        nextBtn.disabled = true;
+        nextBtn.classList.add("opacity-40");
+      } else {
+        nextBtn.textContent = "Langkah Berikutnya";
+        nextBtn.disabled = false;
+        nextBtn.classList.remove("opacity-40");
+      }
+
+      // Fokuskan sudut kamera 3D ke titik yang dipilih
+      if (camera && controls && stepNum <= 3) {
+        if (stepNum === 1) controls.target.set(-0.5, 1.5, 1.8);
+        if (stepNum === 2) controls.target.set(-2.2, 1.6, -0.5);
+        if (stepNum === 3) controls.target.set(-3.6, 1.8, -2.8);
+        controls.update();
+      }
+    }
+
+    function navigateStep(delta) {
+      const target = Math.max(1, Math.min(4, currentStep + delta));
+      selectStep(target);
+    }
+
+    function updateOverallProgressUI() {
+      // Status badge tiap titik
+      document.getElementById("status-step-1").textContent = progressState.step1Done ? "Selesai" : "Belum Selesai";
+      document.getElementById("status-step-1").className = `text-xs font-semibold ${progressState.step1Done ? "text-emerald-600" : "text-amber-600"}`;
+
+      document.getElementById("status-step-2").textContent = progressState.step2Done ? "Selesai" : "Belum Selesai";
+      document.getElementById("status-step-2").className = `text-xs font-semibold ${progressState.step2Done ? "text-emerald-600" : "text-amber-600"}`;
+
+      document.getElementById("status-step-3").textContent = progressState.step3Done ? "Selesai" : "Belum Selesai";
+      document.getElementById("status-step-3").className = `text-xs font-semibold ${progressState.step3Done ? "text-emerald-600" : "text-amber-600"}`;
+
+      // Progres persentase
+      let doneSteps = 0;
+      if (progressState.step1Done) doneSteps++;
+      if (progressState.step2Done) doneSteps++;
+      if (progressState.step3Done) doneSteps++;
+
+      const pct = Math.round((doneSteps / 3) * 100);
+      document.getElementById("progress-text").textContent = `${pct}%`;
+      document.getElementById("progress-bar").style.width = `${pct}%`;
+
+      // Hitung nilai akhir portofolio
+      const avgScore = Math.round((progressState.step1Score + progressState.step2Score + progressState.step3Score) / 3);
+      document.getElementById("final-score-value").textContent = `${avgScore} / 100`;
+      document.getElementById("summary-score-1").textContent = `${progressState.step1Score} / 100`;
+      document.getElementById("summary-score-2").textContent = `${progressState.step2Score} / 100`;
+      document.getElementById("summary-score-3").textContent = `${progressState.step3Score} / 100`;
+
+      let grade = "-";
+      let predicate = "Status: Dalam Proses Pengerjaan";
+      if (avgScore >= 85) {
+        grade = "A";
+        predicate = "Predikat: Sangat Kompeten (Memenuhi Standar CPMK)";
+      } else if (avgScore >= 75) {
+        grade = "AB";
+        predicate = "Predikat: Kompeten (Memenuhi Standar CPMK)";
+      } else if (avgScore >= 65) {
+        grade = "B";
+        predicate = "Predikat: Cukup Kompeten";
+      } else if (avgScore > 0) {
+        grade = "C";
+        predicate = "Predikat: Perlu Penguatan Latihan";
+      }
+      document.getElementById("final-grade-letter").textContent = grade;
+      document.getElementById("final-predicate").textContent = predicate;
+    }
+
+    function buildPortfolioTextReport() {
+      const studentName = document.getElementById("student-name-input").value.trim() || "Mahasiswa Vokasi";
+      const studentNim = document.getElementById("student-nim-input").value.trim() || "Belum Diisi";
+      const avgScore = Math.round((progressState.step1Score + progressState.step2Score + progressState.step3Score) / 3);
+      const now = new Date().toLocaleString("id-ID");
+
+      return [
+        "====================================================================",
+        "BUKTI PENYELESAIAN PRAKTIKUM GEO-TEKS 3D",
+        "Laboratorium Bahasa & Simulasi Lapangan Berbasis WebAR dan GenAI",
+        "Mata Kuliah Bahasa Indonesia (Pendidikan Tinggi Vokasi)",
+        "====================================================================",
+        `Waktu Unduh Laporan : ${now}`,
+        `Nama Mahasiswa      : ${studentName}`,
+        `NIM / Program Studi : ${studentNim}`,
+        `Kode Studi Kasus    : ${activeScenario.id} (${activeScenario.location})`,
+        `Parameter Lapangan  : Elevasi ${activeScenario.elevation} | pH ${activeScenario.ph} | Tajuk ${activeScenario.canopy}`,
+        "--------------------------------------------------------------------",
+        "REKAPITULASI CAPAIAN PEMBELAJARAN MATA KULIAH (CPMK):",
+        `1. Ekstraksi Fakta Objektif (GenAI)      : ${progressState.step1Score}/100`,
+        `2. Penyuntingan EYD V & Kalimat Efektif : ${progressState.step2Score}/100`,
+        `3. Validasi Sitasi Ilmiah Format APA    : ${progressState.step3Score}/100`,
+        `NILAI AKHIR SIMULASI                    : ${avgScore}/100`,
+        "--------------------------------------------------------------------",
+        "DRAF DESKRIPSI TEKNIS MAHASISWA:",
+        progressState.step1Text || "(Belum ada draf teks tersimpan)",
+        "===================================================================="
+      ].join("\n");
+    }
+
+    function copyPortfolioReport() {
+      const report = buildPortfolioTextReport();
+      const tempArea = document.createElement("textarea");
+      tempArea.value = report;
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand("copy");
+        showToast("Laporan bukti portofolio berhasil disalin ke clipboard!", "success");
+      } catch (err) {
+        showToast("Gagal menyalin teks otomatis. Gunakan tombol unduh berkas.", "warning");
+      }
+      document.body.removeChild(tempArea);
+    }
+
+    function downloadPortfolioFile() {
+      const report = buildPortfolioTextReport();
+      const blob = new Blob([report], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Portofolio_GEOTEKS3D_${activeScenario.id}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Berkas bukti penyelesaian portofolio berhasil diunduh.", "success");
+    }
+
+    // =========================================================================
+    // 8. TIMER MUNDUR 18 MENIT, MODAL & NOTIFIKASI TOAST
+    // =========================================================================
+    function startModuleTimer() {
+      const display = document.getElementById("timer-display");
+      setInterval(() => {
+        if (remainingSeconds <= 0) {
+          display.textContent = "00:00";
+          return;
+        }
+        remainingSeconds--;
+        const mins = Math.floor(remainingSeconds / 60);
+        const secs = remainingSeconds % 60;
+        display.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      }, 1000);
+    }
+
+    function toggleGuideModal(show) {
+      const modal = document.getElementById("guide-modal");
+      if (show) modal.classList.remove("hidden");
+      else modal.classList.add("hidden");
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const colors = {
+        success: "bg-emerald-900 border-emerald-500 text-emerald-50",
+        warning: "bg-amber-900 border-amber-500 text-amber-50",
+        info: "bg-slate-900 border-slate-600 text-slate-100"
+      };
+      toast.className = `p-3 rounded-xl border shadow-lg text-xs font-medium pointer-events-auto transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    // Inisialisasi saat halaman dimuat penuh
+    window.onload = function () {
+      initThreeJS();
+      renderScenarioToUI();
+      selectStep(1);
+      startModuleTimer();
+    };
+  </script>
+</body>
+</html>
